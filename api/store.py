@@ -31,7 +31,8 @@ async def _get_redis():
         client = aioredis.from_url(settings.redis_url, decode_responses=True)
         await client.ping()
         _redis_client = client
-        logger.info("Connected to Redis at %s", settings.redis_url)
+        # Log connection without exposing password
+        logger.info("Connected to Redis")
         return client
     except Exception:
         logger.warning("Redis unavailable — using in-memory store")

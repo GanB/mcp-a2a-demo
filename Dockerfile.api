@@ -1,5 +1,7 @@
 FROM python:3.12-slim
 
+RUN groupadd -r appuser && useradd -r -g appuser -d /app -s /sbin/nologin appuser
+
 WORKDIR /app
 
 COPY requirements.txt .
@@ -10,6 +12,10 @@ COPY a2a/ a2a/
 COPY agents/ agents/
 COPY mcp_server/ mcp_server/
 COPY api/ api/
+
+RUN chown -R appuser:appuser /app
+
+USER appuser
 
 EXPOSE 8000
 

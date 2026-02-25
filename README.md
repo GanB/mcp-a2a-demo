@@ -78,7 +78,9 @@ Open http://localhost:3000 to access the dashboard.
 ```bash
 # Backend
 pip install -r requirements.txt
-MOCK_AWS=true uvicorn api.main:app --reload --port 8000
+MOCK_AWS=true uvicorn api.main:app --port 8000
+
+# NOTE: --reload is for development only; never use it in production
 
 # MCP Server (separate terminal)
 MOCK_AWS=true uvicorn mcp_server.server:app --port 8001
@@ -90,7 +92,7 @@ cd frontend && npm install && npm run dev
 ### Run tests
 
 ```bash
-pip install pytest pytest-asyncio httpx
+pip install pytest pytest-asyncio httpx slowapi
 MOCK_AWS=true python -m pytest tests/ -v
 ```
 
@@ -116,9 +118,39 @@ This allows a full end-to-end demo with no cloud costs or credentials.
 | `AWS_SECRET_ACCESS_KEY` | (empty) | AWS secret key |
 | `BEDROCK_MODEL_ID` | `anthropic.claude-3-5-sonnet-20241022-v2:0` | Bedrock model ID |
 | `MCP_SERVER_URL` | `http://mcp:8001` | MCP server endpoint |
-| `REDIS_URL` | `redis://redis:6379` | Redis connection URL |
-| `API_SECRET_KEY` | `change_this_in_production` | API secret key |
+| `REDIS_URL` | `redis://:changeme@redis:6379` | Redis connection URL (with password) |
+| `REDIS_PASSWORD` | `changeme` | Redis authentication password |
+| `API_SECRET_KEY` | (empty) | API key for `X-API-Key` header auth. **When empty, auth is disabled (dev mode).** Set a strong secret in production. |
 | `MOCK_AWS` | `true` | Set `false` to use real Bedrock |
+| `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated allowed CORS origins |
+| `RATE_LIMIT` | `60/minute` | Default rate limit per IP |
+| `LOG_LEVEL` | `INFO` | Logging level (DEBUG, INFO, WARNING, ERROR) |
+| `MAX_UPLOAD_BYTES` | `10485760` | Maximum file upload size in bytes (default 10 MB) |
+
+## Security
+
+This platform includes the following security measures:
+
+- **API Key Authentication** — All protected endpoints require an `X-API-Key` header when `API_SECRET_KEY` is configured. When unset, auth is disabled for easy local development.
+- **CORS Restrictions** — Only origins listed in `CORS_ORIGINS` are allowed (default: `http://localhost:3000`). Methods restricted to GET and POST.
+- **Rate Limiting** — All endpoints enforce per-IP rate limits (configurable via `RATE_LIMIT`).
+- **Security Headers** — Every response includes `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `X-XSS-Protection`, `Referrer-Policy`, and `Permissions-Policy`.
+- **Error Sanitization** — Internal exception details are never exposed to clients; generic error messages are returned.
+- **File Upload Validation** — Enforces file size limit (10 MB default), content type whitelist (PDF/JSON only), file extension validation, and filename sanitization.
+- **MCP Tool Argument Validation** — Tool arguments are validated against handler signatures; unknown parameters are rejected.
+- **Redis Authentication** — Redis requires a password (`REDIS_PASSWORD`).
+- **Docker Non-Root** — All containers run as non-root users.
+- **SSRF Protection** — MCP proxy only allows requests to known internal hostnames.
+- **Audit Logging** — Credit evaluations, report access, and document uploads are logged with client IP and action type.
+
+### Production Deployment Checklist
+
+1. Set a strong `API_SECRET_KEY` (e.g., `openssl rand -hex 32`)
+2. Set a strong `REDIS_PASSWORD`
+3. Configure `CORS_ORIGINS` to your actual frontend domain
+4. Set `LOG_LEVEL=WARNING` to reduce log verbosity
+5. Place behind a reverse proxy with TLS termination and add `Strict-Transport-Security` header
+6. Set `MOCK_AWS=false` and configure real AWS credentials
 
 ## Agents
 
@@ -214,12 +246,12 @@ The MCP server (port 8001) exposes 8 tools discoverable via `GET /tools`:
 
 | Service | Port | Description |
 |---------|------|-------------|
-| `api` | 8000 | FastAPI backend |
-| `mcp` | 8001 | MCP protocol server |
-| `frontend` | 3000 | React dashboard (Nginx) |
-| `redis` | 6379 | Task state storage |
+| `api` | 8000 (exposed) | FastAPI backend |
+| `mcp` | 8001 (internal only) | MCP protocol server |
+| `frontend` | 3000 (exposed) | React dashboard (Nginx) |
+| `redis` | 6379 (internal only) | Password-protected task storage |
 
-All services include health checks and auto-restart.
+All services include health checks, auto-restart, and run as non-root users. Redis and MCP are not exposed to the host network.
 
 ## Project Structure
 

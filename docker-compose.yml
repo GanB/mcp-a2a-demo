@@ -13,9 +13,12 @@ services:
       - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
       - BEDROCK_MODEL_ID=${BEDROCK_MODEL_ID:-anthropic.claude-3-5-sonnet-20241022-v2:0}
       - MCP_SERVER_URL=http://mcp:8001
-      - REDIS_URL=redis://redis:6379
-      - API_SECRET_KEY=${API_SECRET_KEY:-change_this_in_production}
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-changeme}@redis:6379
+      - API_SECRET_KEY=${API_SECRET_KEY:-}
       - MOCK_AWS=${MOCK_AWS:-true}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000}
+      - RATE_LIMIT=${RATE_LIMIT:-60/minute}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
     depends_on:
       redis:
         condition: service_healthy
@@ -31,10 +34,13 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.mcp
-    ports:
-      - "8001:8001"
+    # MCP server is internal-only; no host port exposed
+    expose:
+      - "8001"
     environment:
       - MOCK_AWS=${MOCK_AWS:-true}
+      - CORS_ORIGINS=http://api:8000
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
       interval: 30s
@@ -62,10 +68,12 @@ services:
 
   redis:
     image: redis:7-alpine
-    ports:
-      - "6379:6379"
+    command: redis-server --requirepass ${REDIS_PASSWORD:-changeme}
+    # Redis is internal-only; no host port exposed
+    expose:
+      - "6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-changeme}", "ping"]
       interval: 10s
       timeout: 3s
       retries: 5

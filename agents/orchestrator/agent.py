@@ -226,7 +226,8 @@ async def run_pipeline(
     except Exception as e:
         logger.exception("[Orchestrator] Pipeline failed for task %s", task_id)
         result.status = EvaluationStatus.FAILED
-        result.error = str(e)
+        # Sanitize error — log full detail server-side, return generic message
+        result.error = "Pipeline processing failed. See server logs for details."
         result.updated_at = datetime.utcnow()
         if status_callback:
             await status_callback(task_id, result)

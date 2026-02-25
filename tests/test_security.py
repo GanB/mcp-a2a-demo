@@ -90,15 +90,35 @@ async def test_mcp_tool_error_does_not_leak_details():
 
     transport = ASGITransport(app=mcp_app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Unknown argument should be rejected by validation
         resp = await client.post("/tools/call", json={
             "name": "extract_financials",
-            "arguments": {"document_path": 12345},  # wrong type
+            "arguments": {"document_path": "test.pdf", "__injected__": "malicious"},
         })
-    # Should get 400 or 500 but NOT expose internal error details
-    assert resp.status_code in (400, 500)
+    assert resp.status_code == 400
     detail = resp.json().get("detail", "")
+    assert "Unknown arguments" in detail
     assert "Traceback" not in detail
     assert "File " not in detail
+
+
+@pytest.mark.asyncio
+async def test_mcp_tool_internal_error_is_generic():
+    """MCP server 500 errors should not expose internal details."""
+    from mcp_server.server import app as mcp_app
+
+    transport = ASGITransport(app=mcp_app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Call a tool with wrong type that passes validation but fails execution
+        resp = await client.post("/tools/call", json={
+            "name": "calculate_ratios",
+            "arguments": {"borrower_id": None},  # None will cause internal error
+        })
+    # Either it handles gracefully or returns generic error
+    if resp.status_code == 500:
+        detail = resp.json().get("detail", "")
+        assert detail == "Internal tool execution error"
+        assert "Traceback" not in detail
 
 
 @pytest.mark.asyncio

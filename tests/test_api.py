@@ -37,6 +37,12 @@ async def test_health_has_security_headers():
 
 @pytest.mark.asyncio
 async def test_agents_status():
+    # Ensure agents are registered (startup event doesn't fire in test transport)
+    from agents.startup import register_all_agents
+    from a2a.registry import registry
+    if not registry.list_agents():
+        register_all_agents()
+
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         resp = await client.get("/api/v1/agents/status")
